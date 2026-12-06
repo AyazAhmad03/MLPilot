@@ -1,0 +1,134 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight, Database, FileCheck2, FileText, GitBranch, LineChart, ShieldCheck, Wrench } from "lucide-react";
+import { RunSummary } from "../components/site/run-summary";
+
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "MLPilot — Deterministic AutoML for structured data" },
+      { name: "description", content: "Upload a CSV, select a target, and produce a validated, evaluated and explained machine learning model." },
+      { property: "og:title", content: "MLPilot — Deterministic AutoML for structured data" },
+      { property: "og:description", content: "Upload a CSV, select a target, and produce a validated, evaluated and explained machine learning model." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Index,
+});
+
+const features = [
+  { icon: Wrench, title: "Data quality before training", body: "Column types, missing values and identifier fields are assessed before repair. Cleaned data is validated again before model selection." },
+  { icon: GitBranch, title: "Measured iterative improvement", body: "Performance below the defined threshold initiates hyperparameter optimization. A revised model is retained only when its score improves." },
+  { icon: ShieldCheck, title: "Deterministic decision logic", body: "Programmatic rules control every workflow decision. The language model explains recorded results and does not generate metrics." },
+  { icon: FileCheck2, title: "Evidence-based interpretation", body: "Each run concludes with a plain-language assessment grounded in its actual diagnostics, evaluation metrics and feature decisions." },
+];
+
+const stats = [
+  { value: "4", label: "structured phases" },
+  { value: "2", label: "validation gates" },
+  { value: "1", label: "documented report" },
+];
+
+const deliverables = [
+  { icon: Database, title: "Data diagnostics", body: "Row and column counts, missing-cell analysis, feature types, detected quality issues and excluded columns." },
+  { icon: LineChart, title: "Model evaluation", body: "Cross-validation scores, a candidate-model leaderboard, held-out metrics and the selected model configuration." },
+  { icon: FileText, title: "Run documentation", body: "A consolidated report containing the dataset summary, preprocessing decisions, evaluation results and model interpretation." },
+];
+
+function Index() {
+  return (
+    <>
+      <section className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-16 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
+        <div className="animate-rise">
+          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-3 py-1.5 font-mono text-xs text-muted-foreground">
+            <span className="h-2 w-2 rounded-full bg-primary animate-pulse-dot" /> Deterministic AutoML · Structured data
+          </span>
+          <h1 className="mt-6 font-display text-5xl font-semibold leading-[1.04] sm:text-6xl lg:text-7xl">
+            Machine learning, <span className="text-signal">with evidence.</span>
+          </h1>
+          <p className="mt-6 max-w-lg text-lg leading-relaxed text-muted-foreground">
+            Upload a CSV and select the variable you want to predict. MLPilot profiles and repairs the data, evaluates candidate models, optimizes the strongest performer and produces an evidence-based report.
+          </p>
+          <div className="mt-9 flex flex-wrap gap-3">
+            <Link to="/studio" className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-soft transition-transform hover:-translate-y-0.5">
+              Open Studio <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link to="/how-it-works" className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-6 py-3 font-semibold transition-colors hover:bg-secondary">
+              Explore the methodology
+            </Link>
+          </div>
+          <dl className="mt-12 grid max-w-lg grid-cols-3 gap-6">
+            {stats.map((stat) => (
+              <div key={stat.label}>
+                <dt className="font-display text-4xl font-semibold">{stat.value}</dt>
+                <dd className="mt-1 text-sm text-muted-foreground">{stat.label}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className="relative animate-rise [animation-delay:150ms]">
+          <div className="absolute -inset-5 -z-10 rounded-[2rem] border border-primary/15 bg-primary/[0.025]" />
+          <span className="absolute -right-2 -top-9 font-mono text-[10px] uppercase tracking-[0.18em] text-primary/70">Evaluation summary · Example run</span>
+          <RunSummary dataset="customers.csv" target="churn" model="Gradient Boosting" score="84%" scoreLabel="Accuracy" task="Classification" iterations="2 rounds" runId="#a91f" />
+          <div className="mt-5 rounded-2xl border border-border bg-card/80 p-5 shadow-soft backdrop-blur-xl">
+            <p className="font-mono text-[11px] uppercase tracking-widest text-accent">Run interpretation</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              The initial model did not meet the performance threshold. Optimization improved the held-out score; monthly spend was the strongest predictor, and the customer identifier was excluded.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-y border-border bg-card/40">
+        <div className="mx-auto max-w-6xl px-5 py-20">
+          <div className="max-w-2xl">
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">Engineering principles</p>
+            <h2 className="mt-3 font-display text-4xl font-semibold sm:text-5xl">A controlled workflow with validation at every stage.</h2>
+          </div>
+          <div className="mt-12 grid gap-px overflow-hidden rounded-3xl border border-border bg-border sm:grid-cols-2">
+            {features.map((feature) => (
+              <article key={feature.title} className="bg-background/90 p-8">
+                <feature.icon className="h-6 w-6 text-accent" />
+                <h3 className="mt-5 font-display text-2xl font-semibold">{feature.title}</h3>
+                <p className="mt-3 leading-relaxed text-muted-foreground">{feature.body}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 pt-20">
+        <div className="grid gap-8 md:grid-cols-[0.8fr_1.2fr]">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">Run outputs</p>
+            <h2 className="mt-3 font-display text-3xl font-semibold sm:text-4xl">What every analysis includes</h2>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {deliverables.map((item) => (
+              <article key={item.title} className="rounded-2xl border border-border bg-card/60 p-5">
+                <item.icon className="h-5 w-5 text-primary" />
+                <h3 className="mt-4 font-display text-lg font-semibold">{item.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 pt-20">
+        <div className="relative overflow-hidden rounded-[2rem] border border-primary/20 bg-ink px-8 py-16 text-ink-foreground sm:px-14">
+          <div className="absolute inset-0 bg-grid-ink" aria-hidden="true" />
+          <div className="relative grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_auto]">
+            <div>
+              <h2 className="font-display text-4xl font-semibold sm:text-5xl">Start with a dataset. Finish with a documented model.</h2>
+              <p className="mt-3 max-w-lg text-ink-foreground/70">Use a sample dataset to inspect the workflow, or upload your own CSV when the engine is connected.</p>
+            </div>
+            <Link to="/studio" className="inline-flex items-center gap-2 justify-self-start rounded-full bg-signal px-7 py-3.5 font-semibold text-signal-foreground transition-transform hover:-translate-y-0.5">
+              Open Studio <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}

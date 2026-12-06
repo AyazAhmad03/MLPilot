@@ -24,7 +24,7 @@ import streamlit as st
 
 from sklearn.metrics import confusion_matrix
 
-from graph import build_graph
+from backend.graph import build_graph
 
 # ---- NEW: chat assistant loads defensively (works without chat.py) ----
 try:
