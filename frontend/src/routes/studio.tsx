@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, FileUp, Loader2, Play, RotateCcw, Upload } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { useEffect, useRef, useState } from "react";
+import { Check, FileUp, RefreshCw, Loader2, Play, RotateCcw, Upload } from "lucide-react";
+import { InsightCard } from "../components/site/insight-card";
+import { RunDetails } from "../components/site/run-details";
 import { RunSummary } from "../components/site/run-summary";
 import { checkApi, runPipeline, uploadCsv, API_URL } from "../lib/mlpilot-api";
 import { DEMOS, NODE_PHASE, PHASES, type RunEvent, type RunResult } from "../lib/mlpilot-types";
@@ -241,11 +242,6 @@ function Results({ result, source, onReset }: { result: RunResult; source: strin
   const metricEntries = Object.entries(result.metrics);
   const headline = metricEntries[0];
   const isPct = result.problem_type === "classification";
-  const leaderboard = useMemo(
-    () => Object.entries(result.cv_results).sort((a, b) => b[1].mean_score - a[1].mean_score),
-    [result.cv_results],
-  );
-  const maxCv = Math.max(...leaderboard.map(([, r]) => Math.abs(r.mean_score)), 0.0001);
 
   return (
     <div className="mt-10 space-y-6 animate-rise">
@@ -260,76 +256,27 @@ function Results({ result, source, onReset }: { result: RunResult; source: strin
         runId={result.mlflow_run_id ? `#${result.mlflow_run_id.slice(0, 6)}` : "—"}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        {result.insight && (
-          <section className="rounded-3xl border border-border bg-card/90 p-7 shadow-soft">
-            <p className="font-mono text-xs uppercase tracking-widest text-accent">Model interpretation</p>
-            <p className="mt-3 font-display text-xl leading-relaxed">{result.insight}</p>
-          </section>
-        )}
-        <section className="rounded-3xl border border-border bg-card/90 p-7 shadow-soft">
-          <p className="font-mono text-xs uppercase tracking-widest text-accent">Model leaderboard</p>
-          <ul className="mt-5 space-y-4">
-            {leaderboard.map(([name, r], i) => (
-              <li key={name}>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-sm">
-                  <span className={`truncate ${i === 0 ? "font-semibold" : ""}`}>{name}</span>
-                  <span className="font-mono">{r.mean_score.toFixed(4)}</span>
-                </div>
-                <div className="mt-1.5 h-2 rounded-full bg-muted">
-                  <div className={`h-full rounded-full ${i === 0 ? "bg-accent" : "bg-primary/40"}`} style={{ width: `${(Math.abs(r.mean_score) / maxCv) * 100}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {metricEntries.map(([k, v]) => (
-          <div key={k} className="rounded-2xl border border-border bg-background p-5">
-            <p className="text-xs text-muted-foreground">{pretty(k)}</p>
-            <p className="mt-1 font-display text-3xl font-semibold">{v.toFixed(4)}</p>
+          <div key={k} className="rounded-2xl border border-border bg-card/80 p-5">
+            <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{pretty(k)}</p>
+            <p className="mt-1.5 font-display text-3xl font-semibold text-accent">{v.toFixed(4)}</p>
           </div>
         ))}
       </div>
 
-      <section className="rounded-3xl border border-border bg-card/90 p-6 shadow-soft sm:p-8">
-        <Tabs defaultValue="data">
-          <TabsList>
-            <TabsTrigger value="data">Data health</TabsTrigger>
-            <TabsTrigger value="features">Features</TabsTrigger>
-            <TabsTrigger value="report">Full report</TabsTrigger>
-          </TabsList>
-          <TabsContent value="data" className="mt-6">
-            <div className="grid grid-cols-3 gap-4">
-              <Mini k="Rows" v={String(result.rows)} />
-              <Mini k="Missing cells" v={String(result.missing_cells)} />
-              <Mini k="Columns dropped" v={String(result.dropped_columns.length)} />
-            </div>
-            {result.issues.length === 0 ? (
-              <p className="mt-6 text-sm text-muted-foreground">No quality issues were found in this dataset.</p>
-            ) : (
-              <ul className="mt-6 divide-y divide-border">
-                {result.issues.map((iss, i) => (
-                  <li key={i} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-4 py-3 text-sm">
-                    <span className={`h-fit rounded-full px-2 py-0.5 text-center font-mono text-[11px] uppercase ${iss.severity === "high" ? "bg-destructive/15 text-destructive" : iss.severity === "medium" ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground"}`}>{iss.severity}</span>
-                    <span className="min-w-0"><b className="font-semibold">{iss.column}</b> — {iss.detail}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </TabsContent>
-          <TabsContent value="features" className="mt-6 space-y-5">
-            <Chips title="Numerical" items={result.numerical_columns} />
-            <Chips title="Categorical" items={result.categorical_columns} />
-            <Chips title="Dropped" items={result.dropped_columns} />
-          </TabsContent>
-          <TabsContent value="report" className="mt-6">
-            <pre className="max-h-[28rem] overflow-auto rounded-2xl bg-ink p-5 font-mono text-xs leading-relaxed text-ink-foreground">{result.report}</pre>
-          </TabsContent>
-        </Tabs>
-      </section>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        {result.insight && <InsightCard text={result.insight} />}
+        <section className="rounded-3xl border border-border bg-card/90 p-7 shadow-soft">
+          <p className="font-mono text-xs uppercase tracking-widest text-accent">Validation gates</p>
+          <ul className="mt-5 space-y-4">
+            <Gate title="Data-quality gate" ok={!result.cleaned} okText="Passed first time — data was clean enough." loopText="Sent data back through cleaning before modelling." />
+            <Gate title="Performance gate" ok={!result.tuned} okText="Passed first time — score cleared the threshold." loopText="Triggered hyperparameter tuning to improve the score." />
+          </ul>
+        </section>
+      </div>
+
+      <RunDetails result={result} />
 
       <div className="flex justify-center">
         <button onClick={onReset} className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-6 py-3 font-semibold hover:bg-secondary">
@@ -340,22 +287,16 @@ function Results({ result, source, onReset }: { result: RunResult; source: strin
   );
 }
 
-function Mini({ k, v }: { k: string; v: string }) {
+function Gate({ title, ok, okText, loopText }: { title: string; ok: boolean; okText: string; loopText: string }) {
   return (
-    <div className="rounded-2xl bg-muted p-4">
-      <p className="text-xs text-muted-foreground">{k}</p>
-      <p className="mt-1 font-display text-2xl font-semibold">{v}</p>
-    </div>
-  );
-}
-
-function Chips({ title, items }: { title: string; items: string[] }) {
-  return (
-    <div>
-      <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">{title}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {items.length === 0 ? <span className="text-sm text-muted-foreground">None</span> : items.map((c) => <span key={c} className="rounded-full border border-border bg-background px-3 py-1 font-mono text-xs">{c}</span>)}
+    <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-3">
+      <span className={`grid h-9 w-9 place-items-center rounded-xl border ${ok ? "border-primary/30 bg-primary/10 text-primary" : "border-accent/40 bg-accent/10 text-accent"}`}>
+        {ok ? <Check className="h-4 w-4" /> : <RefreshCw className="h-4 w-4" />}
+      </span>
+      <div className="min-w-0">
+        <p className="font-semibold">{title} <span className="ml-1 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{ok ? "skipped" : "looped"}</span></p>
+        <p className="mt-0.5 text-sm text-muted-foreground">{ok ? okText : loopText}</p>
       </div>
-    </div>
+    </li>
   );
 }

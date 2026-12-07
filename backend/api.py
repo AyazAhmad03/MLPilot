@@ -4,7 +4,8 @@ MLPilot - FastAPI server for the React interface.
 
 Run from the backend directory:
 
-    python -m uvicorn api:app --reload --port 8000
+    pip install fastapi "uvicorn[standard]" python-multipart
+    uvicorn api:app --reload --port 8000
 """
 
 import json
@@ -31,13 +32,10 @@ from graph import build_graph
 # PATH CONFIGURATION
 # --------------------------------------------------
 
-# api.py is directly inside backend/
 BASE_DIR = Path(__file__).resolve().parent
 
-# All built-in datasets are inside backend/data/
 DATA_DIR = BASE_DIR / "data"
 
-# Uploaded datasets are stored in the system temp directory
 UPLOAD_DIR = Path(tempfile.gettempdir()) / "mlpilot_uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -48,7 +46,9 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="MLPilot API")
 
-# CORS CONFIGURATION
+
+# FRONTEND CORS CONFIGURATION
+
 allowed_origins = [
     origin.strip()
     for origin in os.getenv(
@@ -59,6 +59,7 @@ allowed_origins = [
 ]
 
 print("MLPilot allowed CORS origins:", allowed_origins)
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -77,24 +78,13 @@ GRAPH = build_graph()
 
 
 # --------------------------------------------------
-# BUILT-IN DATASETS
+# UPLOAD DIRECTORY
 # --------------------------------------------------
 
 DEMOS = {
-    "iris": {
-        "path": DATA_DIR / "iris.csv",
-        "target": "target"
-    },
-
-    "iris_messy": {
-        "path": DATA_DIR / "iris_messy.csv",
-        "target": "target"
-    },
-
-    "customers": {
-        "path": DATA_DIR / "customers.csv",
-        "target": "churn"
-    },
+    "iris": ("iris.csv", "target"),
+    "iris_messy": ("iris_messy.csv", "target"),
+    "customers": ("customers.csv", "churn"),
 }
 
 
@@ -112,104 +102,305 @@ class RunRequest(BaseModel):
 # HELPER FUNCTIONS
 # --------------------------------------------------
 
-def _num(value):
+def _num(v):
     try:
-        number = float(value)
-        return number if math.isfinite(number) else None
+        f = float(v)
+        return f if math.isfinite(f) else None
     except (TypeError, ValueError):
         return None
 
 
-def _describe(node: str, update: dict) -> str:
+def _describe(node: str, u: dict) -> str:
 
     if node == "data_upload":
         return (
-            f"{update.get('rows', '?')} rows × "
-            f"{update.get('columns', '?')} columns"
+            f"{u.get('rows', '?')} rows × "
+            f"{u.get('columns', '?')} columns"
         )
 
     if node == "data_analysis":
-        issues = (update.get("diagnostics") or {}).get("issues", [])
-        count = len(issues)
-
-        return (
-            f"{count} quality issue(s)"
-            if count
-            else "No blocking issues"
+        n = len(
+            (u.get("diagnostics") or {}).get("issues", [])
         )
+        return f"{n} quality issue(s)" if n else "No blocking issues"
 
     if node == "data_cleaning":
-        dropped = update.get("dropped_columns", [])
-        return f"Dropped {len(dropped)} column(s), repaired gaps"
+        return (
+            f"Dropped {len(u.get('dropped_columns', []))} "
+            f"column(s), repaired gaps"
+        )
 
     if node == "problem_detection":
-        return f"{str(update.get('problem_type', '?')).title()} detected"
+        return f"{str(u.get('problem_type', '?')).title()} detected"
 
     if node == "model_selection":
-        candidates = update.get("candidate_models", {}) or {}
-        return f"{len(candidates)} candidate models"
+        return (
+            f"{len(u.get('candidate_models', {}) or {})} "
+            f"candidate models"
+        )
 
     if node == "model_experimentation":
-        return f"Leader: {update.get('best_model_name', '?')}"
+        return f"Leader: {u.get('best_model_name', '?')}"
 
     if node == "tuning":
-        history = update.get("tuning_history", [])
+        h = u.get("tuning_history", [])
 
-        if history:
-            latest = history[-1]
-
+        if h:
             return (
-                f"CV {latest.get('cv_score', 0):.4f} · "
-                + ("accepted" if latest.get("accepted") else "rejected")
+                f"CV {h[-1].get('cv_score', 0):.4f} · "
+                + (
+                    "accepted"
+                    if h[-1].get("accepted")
+                    else "rejected"
+                )
             )
 
         return "Tuning attempted"
 
     if node == "evaluation":
-        metrics = update.get("metrics") or {}
-
         return ", ".join(
-            f"{key} {value:.3f}"
-            for key, value in metrics.items()
+            f"{k} {v:.3f}"
+            for k, v in (u.get("metrics") or {}).items()
         )
 
     return ""
 
 
+def _first(d: dict, *keys):
+    for k in keys:
+        if d.get(k) is not None:
+            return d.get(k)
+    return None
+
+
+def _length(v):
+    try:
+        return int(len(v))
+    except Exception:
+        return None
+
+
+def _plain(v, depth=0):
+    """Turns numpy / pandas values into JSON-friendly ones."""
+
+    if depth > 4:
+        return str(v)
+
+    if isinstance(v, dict):
+        return {
+            str(k): _plain(x, depth + 1)
+            for k, x in list(v.items())[:40]
+        }
+
+    if isinstance(v, (list, tuple)):
+        return [
+            _plain(x, depth + 1)
+            for x in list(v)[:40]
+        ]
+
+    if hasattr(v, "tolist"):
+        return _plain(v.tolist(), depth + 1)
+
+    if isinstance(v, (int, float)):
+        return _num(v)
+
+    return (
+        v
+        if isinstance(v, (str, bool)) or v is None
+        else str(v)
+    )
+
+
+def _confusion(final: dict):
+
+    cm = _first(final, "confusion_matrix")
+
+    if cm is not None:
+        return _plain(cm)
+
+    model = _first(
+        final,
+        "best_model",
+        "trained_model",
+        "model"
+    )
+
+    X = _first(final, "X_test")
+    y = _first(final, "y_test")
+
+    if (
+        model is None
+        or X is None
+        or y is None
+        or final.get("problem_type") != "classification"
+    ):
+        return None
+
+    try:
+        from sklearn.metrics import confusion_matrix
+
+        return _plain(
+            confusion_matrix(y, model.predict(X))
+        )
+
+    except Exception:
+        return None
+
+
+def _mlflow_runs():
+
+    try:
+        import mlflow
+
+        df = mlflow.search_runs(
+            search_all_experiments=True,
+            max_results=5
+        )
+
+        keep = [
+            c for c in df.columns
+            if c in ("run_id", "status", "start_time")
+            or c.startswith("metrics.")
+        ]
+
+        df = df[keep].copy()
+
+        if "start_time" in df:
+            df["start_time"] = df["start_time"].astype(str)
+
+        return json.loads(
+            df.to_json(orient="records")
+        )
+
+    except Exception:
+        return []
+
+
+def _extras(final: dict, file_path: str) -> dict:
+
+    diag = final.get("diagnostics") or {}
+    issues = diag.get("issues", []) or []
+
+    sev = Counter(
+        str(i.get("severity", "")).lower()
+        for i in issues
+    )
+
+    pairs = []
+
+    for i in issues:
+        if i.get("type") == "high_correlation":
+
+            cols = (
+                i.get("columns")
+                or str(i.get("column", "")).split("|")
+            )
+
+            pairs.append({
+                "columns": [str(c) for c in cols],
+                "detail": str(i.get("detail", ""))
+            })
+
+    try:
+        prev = pd.read_csv(file_path, nrows=10)
+
+        preview = {
+            "columns": [str(c) for c in prev.columns],
+            "rows": json.loads(
+                prev.to_json(orient="values")
+            )
+        }
+
+    except Exception:
+        preview = None
+
+    return {
+        "severity": {
+            k: sev.get(k, 0)
+            for k in ("high", "medium", "low")
+        },
+
+        "correlated_pairs": pairs,
+
+        "target_profile": _plain(
+            diag.get("target")
+            or diag.get("target_profile")
+            or {}
+        ),
+
+        "train_rows": _length(
+            _first(final, "X_train")
+        ),
+
+        "test_rows": _length(
+            _first(final, "X_test")
+        ),
+
+        "preview": preview,
+
+        "confusion_matrix": _confusion(final),
+
+        "best_params": _plain(
+            _first(final, "best_params", "tuned_params")
+            or {}
+        ),
+
+        "mlflow_runs": _mlflow_runs(),
+    }
+
+
+# --------------------------------------------------
+# FINAL RESULT FORMATTER
+# --------------------------------------------------
+
 def _result(final: dict, counts: Counter, target: str) -> dict:
 
-    diagnostics = final.get("diagnostics") or {}
+    diag = final.get("diagnostics") or {}
 
-    cv_results = {
+    cv = {
         name: {
-            "mean_score": _num(result.get("mean_score")) or 0.0,
+            "mean_score": _num(r.get("mean_score")) or 0.0,
+
             "scores": [
-                _num(score) or 0.0
-                for score in result.get("scores", [])
+                _num(s) or 0.0
+                for s in r.get("scores", [])
             ],
         }
-        for name, result in (final.get("cv_results") or {}).items()
+
+        for name, r in (
+            final.get("cv_results") or {}
+        ).items()
     }
 
     history = []
 
-    for item in final.get("tuning_history") or []:
-        if isinstance(item, dict):
+    for h in final.get("tuning_history") or []:
+
+        if isinstance(h, dict):
+
             history.append({
-                "cv_score": _num(item.get("cv_score")) or 0.0,
-                "accepted": bool(item.get("accepted")),
+                "cv_score": _num(h.get("cv_score")) or 0.0,
+                "accepted": bool(h.get("accepted")),
             })
 
     return {
+
         "rows": int(
-            final.get("rows") or diagnostics.get("n_rows") or 0
+            final.get("rows")
+            or diag.get("n_rows")
+            or 0
         ),
 
         "columns": int(
-            final.get("columns") or diagnostics.get("n_columns") or 0
+            final.get("columns")
+            or diag.get("n_columns")
+            or 0
         ),
 
-        "problem_type": str(final.get("problem_type", "")),
+        "problem_type": str(
+            final.get("problem_type", "")
+        ),
+
         "target": target,
 
         "best_model_name": str(
@@ -217,47 +408,59 @@ def _result(final: dict, counts: Counter, target: str) -> dict:
         ),
 
         "metrics": {
-            key: _num(value) or 0.0
-            for key, value in (final.get("metrics") or {}).items()
+            k: _num(v) or 0.0
+            for k, v in (final.get("metrics") or {}).items()
         },
 
-        "cv_results": cv_results,
+        "cv_results": cv,
+
         "tuning_history": history,
 
         "cleaned": counts.get("data_cleaning", 0) > 0,
+
         "tuned": counts.get("tuning", 0) > 0,
 
         "dropped_columns": [
-            str(column)
-            for column in final.get("dropped_columns") or []
+            str(c)
+            for c in final.get("dropped_columns") or []
         ],
 
         "numerical_columns": [
-            str(column)
-            for column in final.get("numerical_columns") or []
+            str(c)
+            for c in final.get("numerical_columns") or []
         ],
 
         "categorical_columns": [
-            str(column)
-            for column in final.get("categorical_columns") or []
+            str(c)
+            for c in final.get("categorical_columns") or []
         ],
 
         "missing_cells": int(
-            (diagnostics.get("missing") or {}).get(
+            (diag.get("missing") or {}).get(
                 "total_missing_cells", 0
             ) or 0
         ),
 
         "issues": [
             {
-                key: str(issue.get(key, ""))
-                for key in ("type", "column", "severity", "detail")
+                k: str(i.get(k, ""))
+                for k in (
+                    "type",
+                    "column",
+                    "severity",
+                    "detail"
+                )
             }
-            for issue in diagnostics.get("issues", [])
+            for i in diag.get("issues", [])
         ],
 
-        "insight": str(final.get("insight") or ""),
-        "report": str(final.get("report") or ""),
+        "insight": str(
+            final.get("insight") or ""
+        ),
+
+        "report": str(
+            final.get("report") or ""
+        ),
 
         "mlflow_run_id": str(
             final.get("mlflow_run_id") or ""
@@ -296,6 +499,7 @@ async def upload(file: UploadFile = File(...)):
     file_path = UPLOAD_DIR / f"{file_id}.csv"
 
     try:
+
         with open(file_path, "wb") as output:
             output.write(await file.read())
 
@@ -304,6 +508,7 @@ async def upload(file: UploadFile = File(...)):
         )
 
     except Exception:
+
         file_path.unlink(missing_ok=True)
 
         raise HTTPException(
@@ -316,7 +521,10 @@ async def upload(file: UploadFile = File(...)):
 
     return {
         "file_id": file_id,
-        "columns": [str(column) for column in columns]
+        "columns": [
+            str(column)
+            for column in columns
+        ]
     }
 
 
@@ -328,25 +536,27 @@ async def upload(file: UploadFile = File(...)):
 def run(req: RunRequest):
 
     # Select built-in dataset
+
     if req.demo:
 
         if req.demo not in DEMOS:
             raise HTTPException(
                 status_code=404,
-                detail="Unknown demo dataset"
+                detail="Unknown demo"
             )
 
-        demo_info = DEMOS[req.demo]
+        filename, expected_target = DEMOS[req.demo]
 
-        file_path = demo_info["path"]
+        file_path = DATA_DIR / filename
 
-        if req.target != demo_info["target"]:
+        if req.target != expected_target:
             raise HTTPException(
                 status_code=400,
-                detail=f"Expected target column: {demo_info['target']}"
+                detail=f"Expected target column: {expected_target}"
             )
 
     # Select uploaded dataset
+
     elif req.file_id and req.file_id.isalnum():
 
         file_path = UPLOAD_DIR / f"{req.file_id}.csv"
@@ -354,26 +564,34 @@ def run(req: RunRequest):
         if not file_path.is_file():
             raise HTTPException(
                 status_code=404,
-                detail="Uploaded dataset not found"
+                detail="Upload not found"
             )
 
     else:
+
         raise HTTPException(
             status_code=400,
             detail="Choose a demo or upload a file"
         )
 
     if not file_path.is_file():
+
         raise HTTPException(
             status_code=404,
-            detail=f"Dataset file not found: {file_path.name}"
+            detail="Dataset file not found"
         )
 
-    # Validate target column before running the graph
+    # Validate target column
+
     try:
-        columns = pd.read_csv(file_path, nrows=0).columns
+
+        columns = pd.read_csv(
+            file_path,
+            nrows=0
+        ).columns
 
         if req.target not in columns:
+
             raise HTTPException(
                 status_code=400,
                 detail=f"Target column '{req.target}' not found"
@@ -383,6 +601,7 @@ def run(req: RunRequest):
         raise
 
     except Exception:
+
         raise HTTPException(
             status_code=400,
             detail="Could not read dataset"
@@ -415,7 +634,10 @@ def run(req: RunRequest):
 
                     event = {
                         "node": node,
-                        "detail": _describe(node, update or {}),
+                        "detail": _describe(
+                            node,
+                            update or {}
+                        ),
                         "pass": counts[node]
                     }
 
@@ -433,24 +655,32 @@ def run(req: RunRequest):
                     ) + "\n"
 
             # Combine final graph updates
+
             final = {}
 
             for update in updates.values():
                 final.update(update)
+
+            if not counts:
+                print(
+                    "[MLPilot] The graph produced no steps",
+                    flush=True
+                )
 
             print(
                 f"[MLPilot] Pipeline completed: {dict(counts)}",
                 flush=True
             )
 
+            result = {
+                **_result(final, counts, req.target),
+                **_extras(final, str(file_path))
+            }
+
             yield json.dumps(
                 {
                     "type": "result",
-                    "result": _result(
-                        final,
-                        counts,
-                        req.target
-                    )
+                    "result": result
                 },
                 default=str
             ) + "\n"
@@ -459,10 +689,15 @@ def run(req: RunRequest):
 
             traceback.print_exc()
 
+            msg = (
+                f"{type(exc).__name__}: {exc}"
+                or "Pipeline failed"
+            )
+
             yield json.dumps(
                 {
                     "type": "error",
-                    "message": f"{type(exc).__name__}: {exc}"
+                    "message": msg
                 }
             ) + "\n"
 

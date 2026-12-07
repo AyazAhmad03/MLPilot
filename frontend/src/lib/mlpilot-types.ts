@@ -25,6 +25,15 @@ export interface RunResult {
   insight: string;
   report: string;
   mlflow_run_id: string;
+  severity?: { high: number; medium: number; low: number };
+  correlated_pairs?: { columns: string[]; detail: string }[];
+  target_profile?: Record<string, unknown>;
+  train_rows?: number | null;
+  test_rows?: number | null;
+  preview?: { columns: string[]; rows: unknown[][] } | null;
+  confusion_matrix?: number[][] | null;
+  best_params?: Record<string, unknown>;
+  mlflow_runs?: Record<string, unknown>[];
 }
 
 export interface Demo {

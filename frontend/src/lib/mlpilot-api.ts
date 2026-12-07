@@ -20,8 +20,18 @@ export async function uploadCsv(file: File): Promise<{ file_id: string; columns:
   const body = new FormData();
   body.append("file", file);
   const res = await fetch(`${API_URL}/api/upload`, { method: "POST", body });
-  if (!res.ok) throw new Error("Upload failed");
+  if (!res.ok) throw new Error(await errorDetail(res, "Upload failed"));
   return (await res.json()) as { file_id: string; columns: string[] };
+}
+
+/** Reads FastAPI's {"detail": ...} message so the user sees the real reason. */
+async function errorDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { detail?: unknown };
+    return typeof body.detail === "string" ? body.detail : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 interface RunInput {
@@ -48,17 +58,17 @@ export async function runPipeline(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  if (!res.ok || !res.body) throw new Error("The pipeline could not start");
+  if (!res.ok || !res.body) throw new Error(await errorDetail(res, "The pipeline could not start"));
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
   let result: RunResult | null = null;
   for (;;) {
     const { value, done } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
+    buf += decoder.decode(value, { stream: !done });
     const lines = buf.split("\n");
     buf = lines.pop() ?? "";
+    if (done && buf.trim()) lines.push(buf);
     for (const line of lines) {
       if (!line.trim()) continue;
       const msg = JSON.parse(line) as
@@ -69,7 +79,9 @@ export async function runPipeline(
       else if (msg.type === "result") result = msg.result;
       else throw new Error(msg.message);
     }
+    if (done) break;
   }
-  if (!result) throw new Error("The pipeline ended without a result");
+  if (!result)
+    throw new Error("The pipeline stopped without a result. Check the API terminal for the Python error.");
   return result;
 }
