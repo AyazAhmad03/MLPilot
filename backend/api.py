@@ -52,8 +52,10 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv(
         "MLPILOT_CORS",
-        "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173"
+        "https://mlpilot.ayaza.me",
+        "https://mlpilot-frontend.vercel.app",
     ).split(","),
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
