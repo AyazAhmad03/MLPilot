@@ -48,12 +48,21 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="MLPilot API")
 
+# CORS CONFIGURATION
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "MLPILOT_CORS",
+        "https://mlpilot.ayaza.me,https://mlpilot-frontend.vercel.app"
+    ).split(",")
+    if origin.strip()
+]
+
+print("MLPilot allowed CORS origins:", allowed_origins)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv(
-        "MLPILOT_CORS",
-        "https://mlpilot.ayaza.me,https://mlpilot-frontend.vercel.app",
-    ).split(","),
+    allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
